@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HalalTutors: K-12 tutors in Canada</title>
+<style>
+:root{--bg:#f3f7f8;--card:#fff;--ink:#102f3d;--line:#cbdbe0;--main:#0e5872;--on:#fff;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#0c1d25;--card:#132a35;--ink:#e8f2f4;--line:#2a4855;--main:#7cc8df;--on:#08202a;color-scheme:dark}}
+*{box-sizing:border-box}body{max-width:820px;margin:auto;padding:20px;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+input,select,textarea,button{font:inherit;padding:9px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);width:100%}
+button{background:var(--main);color:var(--on);width:auto;cursor:pointer}
+.filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}
+article{background:var(--card);border-bottom:1px solid var(--line);padding:18px;margin-top:8px;overflow-wrap:anywhere}
+dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:12px;width:min(440px,94vw)}
+form{display:grid;gap:10px}.trap{display:none}
+</style></head><body>
+<header><h1>HalalTutors</h1><p>K-12 tutoring in math, science, English and more, across Canada. Families pay tutors directly.</p>
+<button id="join">Apply to tutor</button></header>
+<p class="filters"><input id="fs" placeholder="Subject, e.g. math"><input id="fc" placeholder="City or online">
+<select id="fg"></select><select id="fx"><option value="">Brother or sister</option><option>Brother</option><option>Sister</option></select></p>
+<p id="status" aria-live="polite">Loading tutors…</p><div id="list"></div>
+<p><small>Privacy: we use your details only to review applications and pass on trial requests. A parent or guardian starts every chat and stays in it.</small></p>
+<dialog id="dlg"></dialog>
+<script>
+const $=s=>document.querySelector(s),grades=[...Array(13).keys()];
+const opts=grades.map(g=>`<option value="${g}">${g?'Grade '+g:'Kindergarten'}</option>`).join('');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+let T=[];
+$('#fg').innerHTML='<option value="">Any grade</option>'+opts;
+function render(){
+const s=$('#fs').value.toLowerCase(),c=$('#fc').value.toLowerCase(),g=$('#fg').value,x=$('#fx').value;
+const r=T.filter(t=>t.subjects.toLowerCase().includes(s)&&t.city.toLowerCase().includes(c)&&(g===''||(+g>=t.grade_min&&+g<=t.grade_max))&&(!x||t.gender===x));
+$('#status').textContent=r.length?'':'No tutors match yet.';
+$('#list').innerHTML=r.map(t=>`<article><h2>${esc(t.name)}</h2><p>${esc(t.subjects)}, ${esc(t.gender.toLowerCase())}, ${esc(t.city)}. Grades ${t.grade_min||'K'} to ${t.grade_max||'K'}. $${t.price}/hour.</p><p>${esc(t.about)}</p><p>Speaks ${esc(t.languages)}</p><button data-id="${t.id}">Request trial</button></article>`).join('')}
+const input=(n,l,type='text')=>`<label>${l}<input name="${n}" type="${type}" required></label>`;
+const select=(n,l,o)=>`<label>${l}<select name="${n}">${o}</select></label>`;
+function open(title,fields,url,extra,done){
+const d=$('#dlg');d.innerHTML=`<h2>${title}</h2><form>${fields}<input class="trap" name="website" tabindex="-1" autocomplete="off"><button>Send</button><p role="alert"></p></form><button id="x">Close</button>`;
+d.showModal();$('#x').onclick=()=>d.close();const f=d.querySelector('form');
+f.onsubmit=async e=>{e.preventDefault();const btn=f.querySelector('button'),msg=f.querySelector('[role=alert]');btn.disabled=true;
+try{const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...Object.fromEntries(new FormData(f)),...extra})});
+if(!r.ok)throw new Error((await r.json()).error);f.innerHTML=`<p>${done}</p>`}
+catch(err){msg.textContent=err.message||'Could not send. Try again.';btn.disabled=false}}}
+$('#list').onclick=e=>{const id=e.target.dataset.id;if(!id)return;
+open('Trial request',input('parent_name','Parent or guardian name')+input('parent_email','Parent or guardian email','email')+select('grade',"Student's grade",opts)+'<label>What help is needed?<textarea name="message" required></textarea></label><label><input type="checkbox" name="adult" required style="width:auto"> I am the parent or guardian. I will start the Element chat and stay in it</label>','/api/request',{tutor_id:id},'Sent. If the tutor accepts, they will email you an Element invite link. You, the parent or guardian, create the account and start the chat.')};
+$('#join').onclick=()=>open('Apply to tutor',input('name','Name')+input('email','Email','email')+select('gender','I am a','<option>Sister</option><option>Brother</option>')+input('subjects','Subjects')+input('city','City or Online')+input('languages','Languages')+select('grade_min','Lowest grade',opts)+select('grade_max','Highest grade',opts)+input('price','Price per hour (CAD)','number')+input('about','About you')+input('element_link','Your Element invite link (https://matrix.to/...)','url'),'/api/apply',{},'Application received. We will email you.');
+document.querySelector('.filters').oninput=render;
+fetch('/api/tutors').then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{T=d;render()}).catch(()=>$('#status').textContent='Could not load tutors. Refresh to try again.');
+</script></body></html>
